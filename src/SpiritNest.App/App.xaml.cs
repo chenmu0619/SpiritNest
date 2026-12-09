@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Windows;
 using System.Windows.Controls;
@@ -124,7 +126,11 @@ public partial class App : Application
         AutostartService.Apply(_settings.Current.StartWithWindows);
 
         _tray = (TaskbarIcon)FindResource("TrayIcon");
+        _tray.PreviewTrayToolTipOpen += (_, args) => args.Handled = true;
         AssignTrayIconFromFile(_tray);
+        var trayTip = "灵栖 " + AppVersionLabel();
+        _tray.ToolTipText = trayTip;
+        ShowStandardTrayTip(_tray, trayTip);
         if (_tray.ContextMenu is ContextMenu trayMenu)
         {
             MenuChrome.Attach(trayMenu);
@@ -300,7 +306,88 @@ public partial class App : Application
     }
 
     private void TraySettings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+
+    private void TrayRestart_Click(object sender, RoutedEventArgs e)
+    {
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe))
+            exe = Path.Combine(AppContext.BaseDirectory, "SpiritPerch.exe");
+        try { _singleInstance.Dispose(); } catch { /* ignore */ }
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = exe,
+            UseShellExecute = true,
+            WorkingDirectory = Path.GetDirectoryName(exe) ?? AppContext.BaseDirectory
+        });
+        RequestExitForShutdown();
+    }
+
     private void TrayExit_Click(object sender, RoutedEventArgs e) => RequestExitForShutdown();
+
+    private static string AppVersionLabel()
+    {
+        var info = Assembly.GetExecutingAssembly()
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (string.IsNullOrWhiteSpace(info))
+            return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.1.0";
+        var plus = info.IndexOf('+');
+        return plus > 0 ? info[..plus] : info;
+    }
+
+    /// <summary>
+    /// Win11 draws an empty standard tip plus Hardcodet's own popup.
+    /// Keep the standard tip (app name) and leave the popup closed.
+    /// </summary>
+    private static void ShowStandardTrayTip(TaskbarIcon tray, string text)
+    {
+        const BindingFlags inst = BindingFlags.Instance | BindingFlags.NonPublic;
+        var field = typeof(TaskbarIcon).GetField("iconData", inst);
+        if (field?.GetValue(tray) is not { } data) return;
+        var dataType = data.GetType();
+        var hwnd = (IntPtr)(dataType.GetField("WindowHandle")?.GetValue(data) ?? IntPtr.Zero);
+        var id = (uint)(dataType.GetField("TaskbarIconId")?.GetValue(data) ?? 0u);
+        if (hwnd == IntPtr.Zero) return;
+
+        var nid = new NOTIFYICONDATA
+        {
+            cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATA>(),
+            hWnd = hwnd,
+            uID = id,
+            uFlags = NimTip | NimShowTip,
+            szTip = text
+        };
+        Shell_NotifyIcon(NimModify, ref nid);
+    }
+
+    private const uint NimModify = 0x1;
+    private const uint NimTip = 0x4;
+    private const uint NimShowTip = 0x80;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NOTIFYICONDATA
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Shell_NotifyIcon(uint dwMessage, ref NOTIFYICONDATA lpData);
 
     public void RequestExitForShutdown()
     {

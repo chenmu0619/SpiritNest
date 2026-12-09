@@ -80,6 +80,21 @@ public sealed class AppSettings
     /// <summary>Show 回收站 on the icon pages.</summary>
     public bool ShowRecycleBin { get; set; }
 
+    /// <summary>Show the nest button on the island.</summary>
+    public bool ShowNest { get; set; } = true;
+
+    public const int IconsPerRowMin = 4;
+    public const int IconsPerRowMax = 12;
+
+    /// <summary>Max icons on one island row; wrap count on the nest.</summary>
+    public int IconsPerRow { get; set; } = 6;
+
+    public int ResolveIconsPerRow()
+    {
+        if (IconsPerRow is < 1 or > IconsPerRowMax) return 6;
+        return Math.Max(IconsPerRow, IconsPerRowMin);
+    }
+
     /// <summary>Search engines for the search widget (built-ins merged on load if empty).</summary>
     public List<SearchEngineInfo> SearchEngines { get; set; } = SearchEngineInfo.CreateBuiltIns();
     public string DefaultSearchEngineId { get; set; } = "bing";

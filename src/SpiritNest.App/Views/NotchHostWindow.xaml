@@ -1,6 +1,7 @@
 <Window x:Class="SpiritNest.Views.NotchHostWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:SpiritNest.Views"
         Title="灵栖"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -174,9 +175,10 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="PageTitle" Text="灵栖" FontSize="12" FontWeight="SemiBold"
-                               VerticalAlignment="Center" Foreground="#F5F2EC"
+                               VerticalAlignment="Center" Foreground="#7EC699"
                                TextTrimming="CharacterEllipsis"/>
                     <Button x:Name="HeaderBackBtn" Grid.Column="1" Style="{StaticResource ChromeBtn}"
                             ToolTip="返回" Click="BackFromSub_Click" Margin="0,0,2,0"
@@ -205,13 +207,33 @@
                     <TextBlock x:Name="HeaderDateTime" Grid.Column="4"
                                Text="" FontSize="10" VerticalAlignment="Center"
                                Margin="6,0" Foreground="#A8A096"/>
-                    <Button x:Name="HeaderSettingsBtn" Grid.Column="5" Style="{StaticResource ChromeBtn}"
+                    <Button x:Name="HeaderPagesBtn" Grid.Column="5" Style="{StaticResource ChromeBtn}"
+                            ToolTip="全部页面" Click="PagesBtn_Click" Margin="2,0"
+                            Padding="6,0" Height="24" VerticalAlignment="Center">
+                        <Grid Width="13" Height="13">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="2"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="2"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Grid.Column="0" CornerRadius="1.6" Background="#F5F2EC"/>
+                            <Border Grid.Row="0" Grid.Column="2" CornerRadius="1.6" Background="#F5F2EC"/>
+                            <Border Grid.Row="2" Grid.Column="0" CornerRadius="1.6" Background="#F5F2EC"/>
+                            <Border Grid.Row="2" Grid.Column="2" CornerRadius="1.6" Background="#F5F2EC"/>
+                        </Grid>
+                    </Button>
+                    <Button x:Name="HeaderSettingsBtn" Grid.Column="6" Style="{StaticResource ChromeBtn}"
                             Content="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                             FontSize="13" ToolTip="设置" Foreground="#FFF5F2EC"
                             Click="SettingsBtn_Click"/>
                 </Grid>
 
-                <!-- Per-tab icons: 6 cols × 2 visible rows; overflow = wheel; dots switch tabs -->
+                <!-- Per-tab icons: even rows, centered; overflow scrolls; dots switch tabs -->
                 <Grid x:Name="IconsView" Grid.Row="1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="28"/>
@@ -235,10 +257,12 @@
                                   CanContentScroll="False"
                                   PanningMode="VerticalOnly"
                                   Focusable="False">
-                        <ItemsControl x:Name="IconGrid" HorizontalAlignment="Center">
+                        <Grid x:Name="IconScrollHost">
+                        <ItemsControl x:Name="IconGrid" HorizontalAlignment="Center"
+                                      VerticalAlignment="Center">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <UniformGrid Columns="6" Rows="0"/>
+                                    <local:EvenIconPanel MaxColumns="6" SlotWidth="64" RowHeight="72"/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -327,6 +351,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        </Grid>
                     </ScrollViewer>
                     <Button Grid.Column="2" Grid.Row="0" Style="{StaticResource PagerBtn}"
                             Click="NextPage_Click" ToolTip="下一页">

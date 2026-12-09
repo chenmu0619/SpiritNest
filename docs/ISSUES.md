@@ -21,7 +21,7 @@
 
 ### 解决办法
 
-程序侧已经按这个处理，现在的灵动岛版本仍保留：
+程序侧已经按这个处理，现在的灵岛版本仍保留：
 
 - 收到关机或注销（`SessionEnding`、`SystemEvents.SessionEnding`）时不取消，走 `RequestExitForShutdown`。
 - 先卸掉托盘图标，再关窗口、再 `Shutdown`。`IsExiting` 置位后，不能再把关闭取消掉。

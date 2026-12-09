@@ -39,13 +39,14 @@ public partial class NotchHostWindow : Window
     private const double IconRowH = 72;
     private const double PanelHSearch = 88;
     private const double PanelHWeather = 176;
-    private const int MaxIconColumns = 6;
-    /// <summary>Slot width so at most 6 icons fill the icon area.</summary>
+    /// <summary>Slot width of one icon. Row capacity comes from settings.</summary>
     private const double IconSlotW = 64;
     /// <summary>Panel L/R margins (8+8) + circular page buttons (28+28).</summary>
     private const double PanelSideChrome = 72;
     /// <summary>Live panel width = icon area + side chrome.</summary>
-    private double _panelW = PanelSideChrome + MaxIconColumns * IconSlotW;
+    private double _panelW = PanelSideChrome + 6 * IconSlotW;
+
+    private int MaxPerRow => _settings.Current.ResolveIconsPerRow();
     private double _panelH = PanelHIcons;
     private const double EyeRadius = 9;
     private const double DigitTravel = 3.2;
@@ -77,9 +78,12 @@ public partial class NotchHostWindow : Window
     private bool _weatherBusy;
     private List<CategoryInfo> _visiblePages = [];
     private List<ItemVm> _pageIcons = [];
+    private PageBoardWindow? _pageBoard;
     private int _pageIndex;
     private string? _activePageName;
     private bool _pointerInside;
+    /// <summary>After opening all-pages, ignore hover-expand until the collapse settles.</summary>
+    private DateTime _suppressExpandUntil;
     private bool _hiddenForFullscreen;
     private bool _browserMinimal;
     /// <summary>1 when WPF already scales with the monitor; otherwise monitor DPI / 96.</summary>
@@ -134,6 +138,8 @@ public partial class NotchHostWindow : Window
         _settings = settings;
         _library = library;
         InitializeComponent();
+        Closed += (_, _) => _pageBoard?.Close();
+        IconScroll.SizeChanged += (_, _) => FitIconVerticalCenter();
         ShellPlaces.RecycleStateChanged += RefreshRecycleIcons;
 
         _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -245,7 +251,7 @@ public partial class NotchHostWindow : Window
         LeftLid.Background = new SolidColorBrush(ThemeService.IslandBlack);
         RightLid.Background = new SolidColorBrush(ThemeService.IslandBlack);
 
-        PageTitle.Foreground = ThemeService.Brush(p.Text);
+        UpdatePageTitle();
         HeaderDateTime.Foreground = ThemeService.Brush(p.TextMuted);
         HeaderWeatherIcon.Foreground = ThemeService.Brush(p.Text);
         HeaderWeatherText.Foreground = ThemeService.Brush(p.Text);
@@ -258,6 +264,16 @@ public partial class NotchHostWindow : Window
         WeatherNow.Foreground = ThemeService.Brush(p.Text);
         WeatherRange.Foreground = ThemeService.Brush(p.TextMuted);
         ApplyFeatureChrome();
+        HeaderPagesBtn.Visibility = _settings.Current.ShowNest
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ApplyIconGridLayout(_pageIcons.Count);
+        if (!_settings.Current.ShowNest)
+            _pageBoard?.Close();
+        else
+            _pageBoard?.SetIconsPerRow(MaxPerRow);
+        if (PanelHostSettled)
+            SyncPanelSize(applyHost: true);
 
         if (_state is NotchUiState.MinimalLine or NotchUiState.Notch)
             CollapseToIdle(animate: false);
@@ -268,6 +284,7 @@ public partial class NotchHostWindow : Window
         BuildIconList();
         RenderPage();
         UpdatePageTitle();
+        _pageBoard?.Reload();
     }
 
     /// <summary>Idle chrome follows the saved minimal mode, or a maximized browser while that switch is on.</summary>
@@ -366,6 +383,11 @@ public partial class NotchHostWindow : Window
     {
         if (_morphing || _viewTransitioning) return;
         if (_state != NotchUiState.MinimalLine) return;
+        if (DateTime.UtcNow < _suppressExpandUntil)
+        {
+            _expandTimer.Stop();
+            return;
+        }
 
         var inside = IsCursorInHomeHitZone();
         if (inside)
@@ -518,6 +540,11 @@ public partial class NotchHostWindow : Window
     private void Host_MouseEnter(object sender, MouseEventArgs e)
     {
         if (_morphing) return;
+        if (DateTime.UtcNow < _suppressExpandUntil)
+        {
+            _expandTimer.Stop();
+            return;
+        }
         _pointerInside = true;
         _collapseTimer.Stop();
         _idleTimer.Stop();
@@ -680,7 +707,7 @@ public partial class NotchHostWindow : Window
         if (!SearchAvailable) return;
         TransitionToView(NotchUiState.PanelSearch, onReady: () =>
         {
-            PageTitle.Text = "搜索";
+            UpdatePageTitle();
             RefreshEngineUi();
             SearchBox.Focus();
             _idleTimer.Stop();
@@ -692,7 +719,7 @@ public partial class NotchHostWindow : Window
         if (!WeatherAvailable) return;
         TransitionToView(NotchUiState.PanelWeather, onReady: () =>
         {
-            PageTitle.Text = "天气";
+            UpdatePageTitle();
             BindWeatherDetail();
             _idleTimer.Stop();
         });
@@ -898,6 +925,9 @@ public partial class NotchHostWindow : Window
         HeaderWeatherBtn.Visibility = _state == NotchUiState.PanelWeather || !WeatherAvailable
             ? Visibility.Collapsed
             : Visibility.Visible;
+        HeaderPagesBtn.Visibility = _settings.Current.ShowNest
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private const int SubviewLeaveSeconds = 10;
@@ -1286,6 +1316,12 @@ public partial class NotchHostWindow : Window
         });
         // Re-sync with bar / gap (gap is polled; bar uses IsMouseOver)
         _pointerInside = IsMouseOver || IsCursorInHomeHitZone();
+        if (DateTime.UtcNow < _suppressExpandUntil)
+        {
+            _expandTimer.Stop();
+            _pointerInside = false;
+            return;
+        }
         if (_pointerInside && _state is NotchUiState.MinimalLine or NotchUiState.Notch)
         {
             _expandTimer.Stop();
@@ -1648,22 +1684,11 @@ public partial class NotchHostWindow : Window
             if (!ShellPlaces.IsRecycleBin(vm.Model)) continue;
             vm.LoadIcon(_icons);
         }
-    }
-
-    /// <summary>
-    /// &lt;6: one row; 6–12: two rows evenly (ceil(n/2) cols); &gt;12: 6 per row.
-    /// </summary>
-    private static int ResolveIconColumns(int count)
-    {
-        if (count <= 0) return MaxIconColumns;
-        if (count < 6) return count;
-        if (count <= 12) return (int)Math.Ceiling(count / 2.0);
-        return MaxIconColumns;
+        _pageBoard?.RefreshRecycleIcons();
     }
 
     private double ResolvePanelWidth(int iconCount) =>
-        // Fixed to 6-icon width for icons / search / weather
-        PanelSideChrome + MaxIconColumns * IconSlotW;
+        PanelSideChrome + MaxPerRow * IconSlotW;
 
     private double ResolvePanelHeight() => _state switch
     {
@@ -1695,34 +1720,35 @@ public partial class NotchHostWindow : Window
 
     private void ApplyIconGridLayout(int count)
     {
-        // Panel width is fixed at 6 slots; grid columns still follow count rules and stay centered
-        var cols = ResolveIconColumns(count);
+        var rows = IconRowLayout.Split(count, MaxPerRow).Length;
         IconGrid.HorizontalAlignment = HorizontalAlignment.Center;
-        IconGrid.Width = cols * IconSlotW;
-
-        var rows = count <= 0
-            ? 0
-            : count < 6
-                ? 1
-                : count <= 12
-                    ? 2
-                    : (int)Math.Ceiling(count / (double)MaxIconColumns);
-        IconGrid.VerticalAlignment = VerticalAlignment.Top;
+        IconGrid.Width = MaxPerRow * IconSlotW;
+        IconGrid.VerticalAlignment = rows == 1 ? VerticalAlignment.Center : VerticalAlignment.Top;
         IconGrid.Height = rows * IconRowH;
+        FitIconVerticalCenter();
 
         void Apply()
         {
-            var ug = FindVisualChild<UniformGrid>(IconGrid);
-            if (ug is null) return;
-            ug.Columns = cols;
-            ug.Rows = Math.Max(rows, 1);
-            ug.VerticalAlignment = VerticalAlignment.Top;
-            ug.Height = rows * IconRowH;
+            var panel = FindVisualChild<EvenIconPanel>(IconGrid);
+            if (panel is null) return;
+            panel.MaxColumns = MaxPerRow;
+            panel.SlotWidth = IconSlotW;
+            panel.RowHeight = IconRowH;
         }
 
         Apply();
-        if (FindVisualChild<UniformGrid>(IconGrid) is null)
+        if (FindVisualChild<EvenIconPanel>(IconGrid) is null)
             Dispatcher.BeginInvoke(Apply, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>A single icon row sits in the vertical middle of the icon area. More rows stay top-aligned and scroll.</summary>
+    private void FitIconVerticalCenter()
+    {
+        var rows = IconRowLayout.Split(_pageIcons.Count, MaxPerRow).Length;
+        var viewport = IconScroll.ViewportHeight;
+        var min = rows == 1 && viewport > 1 ? viewport : 0;
+        if (Math.Abs(IconScrollHost.MinHeight - min) > 0.5)
+            IconScrollHost.MinHeight = min;
     }
 
     private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
@@ -1770,6 +1796,10 @@ public partial class NotchHostWindow : Window
 
     private void UpdatePageTitle()
     {
+        var group = _state is not (NotchUiState.PanelSearch or NotchUiState.PanelWeather);
+        PageTitle.Foreground = ThemeService.Brush(group
+            ? ThemeService.GroupName
+            : ThemeService.Island(_settings.Current).Text);
         if (_state is NotchUiState.PanelSearch)
         {
             PageTitle.Text = "搜索";
@@ -1823,6 +1853,37 @@ public partial class NotchHostWindow : Window
     private void SearchBtn_Click(object sender, RoutedEventArgs e) => ShowSearchView();
     private void WeatherBtn_Click(object sender, RoutedEventArgs e) => ShowWeatherView();
     private void SettingsBtn_Click(object sender, RoutedEventArgs e) => RequestOpenSettings?.Invoke();
+
+    private void PagesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pageBoard is { IsVisible: true })
+        {
+            _pageBoard.Close();
+            CollapseNotchForPages();
+            return;
+        }
+
+        var board = new PageBoardWindow(_library, _icons, _launch, _settings, CurrentWorkArea(), MaxPerRow);
+        board.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_pageBoard, board))
+                _pageBoard = null;
+        };
+        _pageBoard = board;
+        board.Show();
+        board.Activate();
+        CollapseNotchForPages();
+    }
+
+    private void CollapseNotchForPages()
+    {
+        _suppressExpandUntil = DateTime.UtcNow + MorphDuration + TimeSpan.FromMilliseconds(500);
+        _expandTimer.Stop();
+        _collapseTimer.Stop();
+        _pointerInside = false;
+        CollapseToIdle();
+    }
+
     private void BackFromSub_Click(object sender, RoutedEventArgs e) => ShowIconsView();
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)

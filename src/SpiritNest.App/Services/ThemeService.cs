@@ -31,6 +31,8 @@ public static class ThemeService
 
     /// <summary>碳黑 — 灵动岛 / 展开面板 / 极简指示条.</summary>
     public static readonly Color IslandBlack = Color.FromRgb(0x1C, 0x1C, 0x1C);
+    /// <summary>薄荷绿 — 灵岛与栖巢的分组名。</summary>
+    public static readonly Color GroupName = Color.FromRgb(0x7E, 0xC6, 0x99);
 
     public static readonly Color AccentDefault = Color.FromRgb(0x4F, 0x9D, 0xFF);
 

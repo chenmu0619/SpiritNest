@@ -197,7 +197,7 @@ public partial class SettingsWindow
             IsChecked = cat.Visible,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 0, 0),
-            ToolTip = "在面板中显示"
+            ToolTip = "在灵岛和栖巢中显示"
         };
         var catId = cat.Id;
         visible.Checked += (_, _) => SetPageVisible(catId, true);
@@ -980,21 +980,22 @@ public partial class SettingsWindow
         else if (_drag == PageDragKind.Icon) UpdateIconDrag(p);
     }
 
-    /// <summary>Same column rule as the notch panel: &lt;6 one row, 6–12 two even rows, else 6 per row.</summary>
-    private static int ResolveIconColumns(int count)
+    private void RefitPageIconGrids()
     {
-        if (count <= 0) return 6;
-        if (count < 6) return count;
-        if (count <= 12) return (int)Math.Ceiling(count / 2.0);
-        return 6;
+        foreach (var row in _pageRows)
+        {
+            if (row.Icons.Parent is FrameworkElement host && host.ActualWidth > 8)
+                FitIconGrid(row.Icons, host.ActualWidth, row.Cells.Count);
+        }
     }
 
-    private static void FitIconGrid(UniformGrid icons, double avail, int count)
+    private void FitIconGrid(UniformGrid icons, double avail, int count)
     {
         if (avail < 8) return;
-        var cols = ResolveIconColumns(count);
+        var counts = IconRowLayout.Split(count, _settings.Current.ResolveIconsPerRow());
+        var cols = counts.Length == 0 ? 1 : counts.Max();
         icons.Columns = Math.Max(1, cols);
-        icons.Rows = count is >= 6 and <= 12 ? 2 : 0;
+        icons.Rows = counts.Length == 0 ? 0 : counts.Length;
         icons.HorizontalAlignment = HorizontalAlignment.Left;
         icons.Width = count == 0 ? avail : Math.Min(avail, cols * 64);
         icons.MinHeight = count == 0 ? 44 : 0;
@@ -1086,7 +1087,7 @@ public partial class SettingsWindow
         var pages = _deletePageIds.Where(id => _library.FindCategory(id) is not null).ToList();
         if (pages.Count > 0 && _library.Current.Categories.Count - pages.Count < 1)
         {
-            FlatDialog.Info(this, "至少保留一个页面。");
+            FlatDialog.Info(this, "至少保留一个分组。");
             return;
         }
 
@@ -1210,7 +1211,7 @@ public partial class SettingsWindow
             RemoveItem(item);
         if (!_library.DeleteCategory(id, null, out var error))
         {
-            FlatDialog.Info(this, string.IsNullOrWhiteSpace(error) ? "无法删除该页面。" : error);
+            FlatDialog.Info(this, string.IsNullOrWhiteSpace(error) ? "无法删除该分组。" : error);
             return;
         }
         _expandedPages.Remove(id);

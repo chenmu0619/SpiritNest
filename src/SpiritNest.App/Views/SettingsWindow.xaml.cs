@@ -19,6 +19,8 @@ public partial class SettingsWindow : Window
     private readonly LibraryStore _library;
     private readonly CollectService _collect;
     private bool _ready;
+    /// <summary>Thumb drags defer save so the slider is not blocked by disk and island refresh.</summary>
+    private int _settingSliderDrag;
     private bool _buildingEngines;
     private bool _enginePressing;
     private bool _engineDragging;
@@ -77,6 +79,7 @@ public partial class SettingsWindow : Window
         _collect = collect;
         InitializeComponent();
         ScreenDpi.Attach(this);
+        HookSettingSliders();
 
         // Load values without firing persist handlers
         _ready = false;
@@ -128,6 +131,9 @@ public partial class SettingsWindow : Window
         ChkHideFullscreen.IsChecked = _settings.Current.HideOnFullscreen;
         ChkThisPc.IsChecked = _settings.Current.ShowThisPc;
         ChkRecycle.IsChecked = _settings.Current.ShowRecycleBin;
+        ChkShowNest.IsChecked = _settings.Current.ShowNest;
+        IconsPerRowSlider.Value = _settings.Current.ResolveIconsPerRow();
+        RefreshIconsPerRowLabel();
         ChkWeather.IsChecked = _settings.Current.ShowWeather;
         ApplyPlaceUi();
         ApplyLocationSource();
@@ -171,6 +177,8 @@ public partial class SettingsWindow : Window
     {
         if (PageGeneral is not null)
             PageGeneral.Visibility = id == "general" ? Visibility.Visible : Visibility.Collapsed;
+        if (PageIsland is not null)
+            PageIsland.Visibility = id == "island" ? Visibility.Visible : Visibility.Collapsed;
         if (PagePages is not null)
             PagePages.Visibility = id == "pages" ? Visibility.Visible : Visibility.Collapsed;
         if (PageSearch is not null)
@@ -183,6 +191,7 @@ public partial class SettingsWindow : Window
     {
         if (!_ready) return;
         if (NavGeneral.IsChecked == true) ShowPage("general");
+        else if (NavIsland.IsChecked == true) ShowPage("island");
         else if (NavPages.IsChecked == true) { BindCategories(); ShowPage("pages"); }
         else if (NavSearch.IsChecked == true) ShowPage("search");
         else if (NavAbout.IsChecked == true) ShowPage("about");
@@ -504,9 +513,51 @@ public partial class SettingsWindow : Window
         AnimDurationLabel.Text = $"{AnimDurationSlider.Value:0} ms";
     }
 
+    private void RefreshIconsPerRowLabel()
+    {
+        if (IconsPerRowLabel is null || IconsPerRowSlider is null) return;
+        IconsPerRowLabel.Text = $"{IconsPerRowSlider.Value:0}";
+    }
+
+    private void HookSettingSliders()
+    {
+        foreach (var slider in new[] { AnimDurationSlider, IconsPerRowSlider })
+        {
+            slider.AddHandler(Thumb.DragStartedEvent, new DragStartedEventHandler(SettingSlider_DragStarted));
+            slider.AddHandler(Thumb.DragCompletedEvent, new DragCompletedEventHandler(SettingSlider_DragCompleted));
+        }
+    }
+
+    private void SettingSlider_DragStarted(object sender, DragStartedEventArgs e) => _settingSliderDrag++;
+
+    private void SettingSlider_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (_settingSliderDrag > 0) _settingSliderDrag--;
+        PersistSettings();
+    }
+
+    private void IconsPerRow_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        RefreshIconsPerRowLabel();
+        if (_settingSliderDrag > 0) return;
+        PersistSettings();
+    }
+
+    private void IconsPerRowSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (IsSliderThumb(e.OriginalSource as DependencyObject)) return;
+        var slider = IconsPerRowSlider;
+        if (slider.ActualWidth < 1) return;
+        var x = Math.Clamp(e.GetPosition(slider).X, 0, slider.ActualWidth);
+        var raw = slider.Minimum + x / slider.ActualWidth * (slider.Maximum - slider.Minimum);
+        slider.Value = Math.Clamp((int)Math.Round(raw), AppSettings.IconsPerRowMin, AppSettings.IconsPerRowMax);
+        e.Handled = true;
+    }
+
     private void AnimDuration_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         RefreshAnimDurationLabel();
+        if (_settingSliderDrag > 0) return;
         PersistSettings();
     }
 
@@ -733,6 +784,10 @@ public partial class SettingsWindow : Window
         _settings.Current.HideOnFullscreen = ChkHideFullscreen.IsChecked == true;
         _settings.Current.ShowThisPc = ChkThisPc.IsChecked == true;
         _settings.Current.ShowRecycleBin = ChkRecycle.IsChecked == true;
+        _settings.Current.ShowNest = ChkShowNest.IsChecked == true;
+        var perRow = (int)Math.Round(IconsPerRowSlider.Value);
+        var perRowChanged = perRow != _settings.Current.IconsPerRow;
+        _settings.Current.IconsPerRow = perRow;
         _settings.Current.EnablePanelAnimation = true;
         _settings.Current.AnimationDurationMs = SnapAnimationMs((int)AnimDurationSlider.Value);
         _settings.Current.PreferredBrowserPath = string.IsNullOrWhiteSpace(BrowserPathBox.Text)
@@ -757,6 +812,8 @@ public partial class SettingsWindow : Window
                 RebuildPageList();
         }
         ApplyAppearance();
+        if (perRowChanged)
+            RefitPageIconGrids();
         SettingsChanged?.Invoke();
     }
 

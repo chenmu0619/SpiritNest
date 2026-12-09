@@ -257,6 +257,8 @@
                                   Header="开机启动" IsCheckable="True" Click="TrayAutostart_Click" />
                         <MenuItem x:Name="TrayMinimalItem" Style="{StaticResource FlatTrayMenuItem}"
                                   Header="极简模式" IsCheckable="True" Click="TrayMinimal_Click" />
+                        <MenuItem Style="{StaticResource FlatTrayMenuItem}"
+                                  Header="重启应用" Click="TrayRestart_Click" />
                         <Separator Style="{StaticResource FlatTraySeparator}" />
                         <MenuItem Style="{StaticResource FlatTrayMenuItem}" Header="设置" Click="TraySettings_Click" />
                         <Separator Style="{StaticResource FlatTraySeparator}" />

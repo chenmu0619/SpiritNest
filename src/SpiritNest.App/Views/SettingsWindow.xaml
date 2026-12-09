@@ -369,9 +369,11 @@
                     <StackPanel>
                         <RadioButton x:Name="NavGeneral" Style="{StaticResource NavBtn}" Content="通用"
                                      GroupName="SettingsNav" Checked="Nav_Checked"/>
-                        <RadioButton x:Name="NavPages" Style="{StaticResource NavBtn}" Content="页面管理"
+                        <RadioButton x:Name="NavIsland" Style="{StaticResource NavBtn}" Content="灵岛与栖巢"
                                      GroupName="SettingsNav" Checked="Nav_Checked"/>
-                        <RadioButton x:Name="NavSearch" Style="{StaticResource NavBtn}" Content="天气和搜索"
+                        <RadioButton x:Name="NavPages" Style="{StaticResource NavBtn}" Content="应用与分组"
+                                     GroupName="SettingsNav" Checked="Nav_Checked"/>
+                        <RadioButton x:Name="NavSearch" Style="{StaticResource NavBtn}" Content="天气与搜索"
                                      GroupName="SettingsNav" Checked="Nav_Checked"/>
                         <Border Height="1" Background="{DynamicResource Line}" Margin="10,10,10,8"/>
                         <RadioButton x:Name="NavAbout" Style="{StaticResource NavBtn}" Content="关于"
@@ -398,13 +400,7 @@
                                 <CheckBox x:Name="ChkHideFullscreen" Content="全屏时隐藏"
                                           Checked="Setting_Changed" Unchecked="Setting_Changed"/>
                                 <Border Style="{StaticResource Hairline}"/>
-                                <CheckBox x:Name="ChkThisPc" Content="此电脑"
-                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                                <Border Style="{StaticResource Hairline}"/>
-                                <CheckBox x:Name="ChkRecycle" Content="回收站"
-                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
-                                <Border Style="{StaticResource Hairline}"/>
-                                <Grid Margin="14,12">
+                                <Grid Height="54" Margin="14,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -430,6 +426,48 @@
                     </StackPanel>
                 </ScrollViewer>
 
+                <!-- Island and nest -->
+                <ScrollViewer x:Name="PageIsland" Grid.Column="1" Visibility="Collapsed"
+                              VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionLabel}" Text="灵岛与栖巢" Margin="16,4,16,6"/>
+                        <Border Style="{StaticResource GroupCard}">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkShowNest" Content="显示栖巢"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                                <Border Style="{StaticResource Hairline}"/>
+                                <Grid Height="54" Margin="14,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="每行应用个数" VerticalAlignment="Center" FontSize="14"
+                                               Foreground="{DynamicResource Ink}"/>
+                                    <Slider x:Name="IconsPerRowSlider" Grid.Column="1"
+                                            Minimum="4" Maximum="12" TickFrequency="1"
+                                            SmallChange="1" LargeChange="1" Value="6"
+                                            IsSnapToTickEnabled="True"
+                                            IsMoveToPointEnabled="True"
+                                            Margin="12,0" VerticalAlignment="Center"
+                                            PreviewMouseLeftButtonDown="IconsPerRowSlider_PreviewMouseLeftButtonDown"
+                                            ValueChanged="IconsPerRow_Changed"/>
+                                    <TextBlock x:Name="IconsPerRowLabel" Grid.Column="2"
+                                               VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Ink}"
+                                               MinWidth="24" TextAlignment="Right" Text="6"/>
+                                </Grid>
+                                <Border Style="{StaticResource Hairline}"/>
+                                <CheckBox x:Name="ChkThisPc" Content="此电脑"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                                <Border Style="{StaticResource Hairline}"/>
+                                <CheckBox x:Name="ChkRecycle" Content="回收站"
+                                          Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!-- Pages -->
                 <Grid x:Name="PagePages" Grid.Column="1" Visibility="Collapsed">
                     <Grid.RowDefinitions>
@@ -437,7 +475,7 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Style="{StaticResource SectionLabel}" Text="页面管理"
+                    <TextBlock Style="{StaticResource SectionLabel}" Text="应用与分组"
                                Margin="16,4,16,6"/>
                     <Border Grid.Row="1" Style="{StaticResource GroupCard}" Margin="0" Padding="0">
                         <ScrollViewer x:Name="PageScroll"
@@ -451,7 +489,7 @@
                         </ScrollViewer>
                     </Border>
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="4,12,0,0">
-                        <Button Style="{StaticResource FlatBtn}" Content="添加页面" Click="CatAdd_Click"/>
+                        <Button Style="{StaticResource FlatBtn}" Content="添加分组" Click="CatAdd_Click"/>
                         <Button x:Name="PageDeleteBtn" Style="{StaticResource FlatBtn}" Content="删除"
                                 Click="PageDelete_Click"/>
                         <Button x:Name="PageDeleteCancelBtn" Style="{StaticResource FlatBtn}" Content="取消删除"
