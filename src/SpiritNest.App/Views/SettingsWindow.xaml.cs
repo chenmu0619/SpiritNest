@@ -104,6 +104,62 @@ public partial class SettingsWindow : Window
         Closed += (_, _) => ShellPlaces.RecycleStateChanged -= RefreshRecycleIcons;
     }
 
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdateBtn.IsEnabled = false;
+        var previous = CheckUpdateBtn.Content;
+        CheckUpdateBtn.Content = "正在检查…";
+        try
+        {
+            var current = AppVersionLabel();
+            var result = await AppUpdateService.CheckAsync(current);
+            if (!IsLoaded)
+                return;
+            ShowUpdateResult(current, result);
+        }
+        finally
+        {
+            if (IsLoaded)
+            {
+                CheckUpdateBtn.Content = previous;
+                CheckUpdateBtn.IsEnabled = true;
+            }
+        }
+    }
+
+    private void ShowUpdateResult(string current, AppUpdateResult result)
+    {
+        switch (result.Status)
+        {
+            case AppUpdateStatus.UpToDate:
+                FlatDialog.Info(this, "当前已是最新版本。");
+                return;
+            case AppUpdateStatus.NotConfigured:
+                FlatDialog.Info(this, "还没有配置更新地址，暂时无法检查。");
+                return;
+            case AppUpdateStatus.Failed:
+                FlatDialog.Info(this, string.IsNullOrWhiteSpace(result.Detail)
+                    ? "检查更新失败。请检查网络后再试。"
+                    : result.Detail);
+                return;
+            case AppUpdateStatus.Available:
+                var notes = string.IsNullOrWhiteSpace(result.Detail) ? "" : "\n\n" + result.Detail.Trim();
+                var message = $"发现新版本 {result.LatestVersion}。当前是 {current}。{notes}";
+                if (string.IsNullOrWhiteSpace(result.DownloadUrl))
+                {
+                    FlatDialog.Info(this, message);
+                    return;
+                }
+                var download = FlatDialog.Ask(this, "检查更新", message,
+                    new FlatDialog.Choice("稍后"),
+                    new FlatDialog.Choice("下载", Primary: true)) == 1;
+                if (!download)
+                    return;
+                Process.Start(new ProcessStartInfo(result.DownloadUrl) { UseShellExecute = true });
+                return;
+        }
+    }
+
     private static string AppVersionLabel()
     {
         var info = Assembly.GetExecutingAssembly()
